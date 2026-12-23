@@ -1,3 +1,3 @@
 # Daily Work Desk
 
-This repository currently hosts an isolated migration test. The test uses a separate database table, contains no personal schedule data, and is not the production planner.
+Isolated migration test only. The test uses a separate database table; it is not the production planner and contains no personal schedule data.
