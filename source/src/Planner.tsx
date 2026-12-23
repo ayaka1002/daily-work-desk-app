@@ -13,6 +13,7 @@ import { PlannerCloud, plannerFetch } from "./cloud";
 import { privateLabels } from "./private-labels";
 import { addFeedTasks, retireTodayFeedTasks, type FeedTask } from "./feed-merge";
 import { addRecurringTasks } from "./recurring";
+import { stableJson } from "./stable-json";
 
 type LaneId = "mine" | "client" | "team" | "support";
 type TaskSource = "planned" | "check" | "inbox";
@@ -397,7 +398,7 @@ function changedDateKeys(
 ) {
   const dates = new Set([...Object.keys(previous), ...Object.keys(next)]);
   return [...dates].filter(
-    (date) => JSON.stringify(previous[date] ?? null) !== JSON.stringify(next[date] ?? null),
+    (date) => stableJson(previous[date] ?? null) !== stableJson(next[date] ?? null),
   );
 }
 
@@ -706,7 +707,7 @@ export default function Home() {
     const result: Record<string, DayPlan> = {};
     for (const date of new Set([...Object.keys(snapshot), ...Object.keys(local), ...Object.keys(remote)])) {
       const before = snapshot[date], current = local[date], saved = remote[date];
-      const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+      const same = (a: unknown, b: unknown) => stableJson(a ?? null) === stableJson(b ?? null);
       if (same(current, before)) { if (saved) result[date] = saved; continue; }
       if (same(saved, before)) { if (current) result[date] = current; continue; }
       if (!current || !saved) throw new Error("日付の変更が競合しています");
@@ -736,7 +737,7 @@ export default function Home() {
         ? [...new Set([...Object.keys(lastCloudDaysRef.current), ...Object.keys(snapshot)])]
         : changedDates;
       for (const date of dates)
-        if (JSON.stringify(lastCloudDaysRef.current[date] ?? null) !== JSON.stringify(snapshot[date] ?? null))
+        if (stableJson(lastCloudDaysRef.current[date] ?? null) !== stableJson(snapshot[date] ?? null))
           journal.enqueue(date, lastCloudDaysRef.current[date] as never, (snapshot[date] ?? null) as never);
     } catch (error) {
       return Promise.reject(error);

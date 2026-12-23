@@ -1,9 +1,10 @@
 // Three-way merge for independent edits to the same day. Inputs are treated as
 // immutable; equality is structural so stale clients cannot erase new tasks.
+import { stableJson } from './stable-json';
 type Item = Record<string, unknown> & { id: string };
 type Day = Record<string, unknown> & { tasks: Item[] };
 
-const equal = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const equal = (a: unknown, b: unknown) => stableJson(a) === stableJson(b);
 
 // A task completed on another device must not disappear when a stale client
 // removes it. Preserve the completed copy; leave all other delete/edit races

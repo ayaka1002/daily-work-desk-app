@@ -1,5 +1,6 @@
 import { mergePlannerDay } from "./planner-merge";
 import { PlannerCloud, SaveConflict } from "./cloud";
+import { stableJson } from "./stable-json";
 
 type Item = Record<string, unknown> & { id: string };
 type Day = Record<string, unknown> & { tasks: Item[] };
@@ -9,10 +10,10 @@ const KEY = "daily-work-planner-v1-pending-v2";
 const EMPTY: Day = { tasks: [] };
 function merge(base: Day | null, local: Day | null, remote: Day | null) {
   if (local === null) {
-    if (JSON.stringify(base) !== JSON.stringify(remote)) throw new Error("削除対象が別端末で変更されています");
+    if (stableJson(base) !== stableJson(remote)) throw new Error("削除対象が別端末で変更されています");
     return null;
   }
-  if (remote === null && base !== null && JSON.stringify(local) !== JSON.stringify(base))
+  if (remote === null && base !== null && stableJson(local) !== stableJson(base))
     throw new Error("別端末で削除された項目が変更されています");
   if (remote === null && base !== null) return null;
   const result = mergePlannerDay(base ?? EMPTY, local, remote ?? EMPTY);
@@ -41,7 +42,7 @@ export class PlannerJournal {
     // A successful save can finish before the page updates its cloud baseline.
     // Rebase subsequent edits from that save's local state, not the older
     // baseline, so our own earlier edit is not mistaken for another device's.
-    if (!old && ack && JSON.stringify(base ?? null) === JSON.stringify(ack.base)) {
+    if (!old && ack && stableJson(base ?? null) === stableJson(ack.base)) {
       try {
         this.entries[date] = { base: ack.saved, local: merge(ack.local, local, ack.saved) };
         this.persist();
@@ -75,7 +76,7 @@ export class PlannerJournal {
     for (let attempt = 0; attempt < 8; attempt++) {
       const entry = this.entries[date];
       if (!entry) return;
-      const captured = JSON.stringify(entry);
+      const captured = stableJson(entry);
       const remote = await this.cloud.readDay(date);
       const merged = merge(entry.base, entry.local, remote.day);
       let saved;
@@ -84,7 +85,7 @@ export class PlannerJournal {
       this.acknowledged.set(date, { base: entry.base, local: entry.local, saved: saved.day });
       const latest = this.entries[date];
       if (!latest) return;
-      if (JSON.stringify(latest) === captured) delete this.entries[date];
+      if (stableJson(latest) === captured) delete this.entries[date];
       else {
         const next = merge(entry.local, latest.local, saved.day);
         this.entries[date] = { base: saved.day, local: next };
