@@ -9,8 +9,10 @@ import {
 } from "react";
 import { PlannerJournal } from "./planner-journal";
 import { mergePlannerDay } from "./planner-merge";
-import { plannerFetch } from "./cloud";
+import { PlannerCloud, plannerFetch } from "./cloud";
 import { privateLabels } from "./private-labels";
+import { addFeedTasks, retireTodayFeedTasks, type FeedTask } from "./feed-merge";
+import { addRecurringTasks } from "./recurring";
 
 type LaneId = "mine" | "client" | "team" | "support";
 type TaskSource = "planned" | "check" | "inbox";
@@ -651,6 +653,7 @@ export default function Home() {
   const [cloudReady, setCloudReady] = useState(false);
   const [syncState, setSyncState] = useState<SyncState>("syncing");
   const [pendingCount, setPendingCount] = useState(0);
+  const [feedWarning, setFeedWarning] = useState("");
   const journalRef = useRef<PlannerJournal | null>(null);
   // A live clock rendered during SSR can differ from the phone's first
   // client render, which causes a hydration error and can make the first
@@ -872,6 +875,61 @@ export default function Home() {
     window.localStorage.setItem(AUTO_IGNORED_KEY, JSON.stringify(ignoredAutoIds));
   }, [ignoredAutoIds, loaded]);
 
+  // Do not import stale automatic work, or write anything until the latest
+  // server data and any device-local pending edits have both been read.
+  useEffect(() => {
+    if (!loaded || !syncReady || !cloudReady || saveBlocked || (import.meta.env.VITE_DWD_QA === 'true' && import.meta.env.VITE_DWD_QA_FEED !== 'true')) return;
+    let cancelled = false, busy = false;
+    const refreshAutomatic = async () => {
+      if (busy || document.visibilityState === 'hidden') return;
+      busy = true;
+      const before = JSON.stringify(latestDaysRef.current);
+      try {
+        await journalRef.current?.flush();
+        const cloud = new PlannerCloud();
+        const remote = normalizeDays(await cloud.readAll());
+        const feed = await cloud.readReminderFeed();
+        const today = todayString();
+        if (cancelled || JSON.stringify(latestDaysRef.current) !== before || journalRef.current?.count()) return;
+        if (feed.generatedFor !== today || feed.mode !== 'daily') {
+          setFeedWarning('自動予定の最新情報を確認できません');
+          return;
+        }
+        const retired = feed.retiredReminderIds.filter((id: unknown): id is string => typeof id === 'string');
+        const retiredSet = new Set(retired);
+        const tasks = (feed.tasks as FeedTask[]).filter(item => item && item.date >= today && !retiredSet.has(item.id));
+        let next = retireTodayFeedTasks(remote, retired, today);
+        next = addFeedTasks(next, tasks, createDefaultPlan);
+        next = addRecurringTasks(next, privateLabels.recurringRules, today, createDefaultPlan);
+        const dates = changedDateKeys(remote, next);
+        lastCloudDaysRef.current = remote;
+        lastCloudJsonRef.current = JSON.stringify(remote);
+        latestDaysRef.current = next;
+        setDays(next);
+        setFeedWarning('');
+        if (dates.length) {
+          setSyncState('syncing');
+          const { saveId, savedDays } = await queuePlannerSave(next, dates);
+          if (!cancelled && saveId === latestCloudSaveRef.current) {
+            acceptSaved(next, savedDays);
+            setSyncState(journalRef.current?.count() ? 'syncing' : 'synced');
+          }
+        }
+      } catch {
+        if (!cancelled) {
+          setFeedWarning('自動予定の最新情報を確認できません');
+          if (journalRef.current?.count()) setSyncState('error');
+        }
+      } finally { busy = false; }
+    };
+    const visible = () => { if (document.visibilityState === 'visible') void refreshAutomatic(); };
+    void refreshAutomatic();
+    window.addEventListener('focus', visible);
+    window.addEventListener('online', visible);
+    document.addEventListener('visibilitychange', visible);
+    return () => { cancelled = true; window.removeEventListener('focus', visible); window.removeEventListener('online', visible); document.removeEventListener('visibilitychange', visible); };
+  }, [loaded, syncReady, cloudReady, saveBlocked]);
+
   useEffect(() => {
     setNow(new Date());
     const clockTimer = window.setInterval(() => setNow(new Date()), 30000);
@@ -974,7 +1032,7 @@ export default function Home() {
       const changedDates = replace
         ? Object.keys(currentDays)
         : changedDateKeys(lastCloudDaysRef.current, currentDays);
-      if (!replace && changedDates.length === 0) return;
+      if (!replace && changedDates.length === 0) { journalRef.current?.flushOnExit(); return; }
 
       const restore = restoreNextCloudRef.current;
       void queuePlannerSave(currentDays, changedDates, replace, true, restore)
@@ -989,6 +1047,7 @@ export default function Home() {
           // The regular in-app save remains available when a device blocks a
           // background request.  Its visible state will report an error.
         });
+      journalRef.current?.flushOnExit();
     };
 
     const onVisibilityChange = () => {
@@ -1548,7 +1607,7 @@ export default function Home() {
                   ? "LOCAL"
                   : "ERROR"}
           </span>
-          <small>移行検証用 v0.1 {pendingCount ? `未送信 ${pendingCount}件` : ""}</small>
+          <small>{import.meta.env.VITE_DWD_QA === 'true' ? '移行検証用 v0.2' : 'GitHub版 v2026.12.24-1'} {pendingCount ? `未送信 ${pendingCount}件` : ""}</small>
           {pendingCount > 0 && <button type="button" className="mini-button" onClick={() => {
             setSyncState("syncing");
             void journalRef.current?.flush().then(() => window.location.reload()).catch(() => setSyncState("error"));
@@ -1584,6 +1643,8 @@ export default function Home() {
           </button>
         </div>
       </header>
+
+      {feedWarning && <p role="status">{feedWarning}</p>}
 
       {reelPlannerOpen ? (
         <section className="reel-planner" aria-label="リール制作予定を作る">

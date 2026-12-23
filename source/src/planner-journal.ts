@@ -54,6 +54,9 @@ export class PlannerJournal {
     this.persist();
   }
   count() { return Object.keys(this.entries).length; }
+  flushOnExit() {
+    for (const [date, entry] of Object.entries(this.entries)) this.cloud.trySaveOnExit(date, entry.base, entry.local);
+  }
   flush() {
     const run = async () => {
       try {

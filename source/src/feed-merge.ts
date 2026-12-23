@@ -9,7 +9,9 @@ function sourceKey(raw: string): string | null {
   const descriptive = id.match(/^rem-(\d+)-.+-(\d{4}-\d{2}-\d{2})(?:-|$)/);
   if (descriptive) return `${descriptive[1]}:${descriptive[2]}`;
   const legacy = id.match(/^reminder-(\d{4}-\d{2}-\d{2})-(\d+)(?:-|$)/);
-  return legacy ? `${legacy[2]}:${legacy[1]}` : null;
+  if (legacy) return `${legacy[2]}:${legacy[1]}`;
+  const stable = id.match(/^rem-(.+?)-(\d{4}-\d{2}-\d{2})(?:-moved-\d{4}-\d{2}-\d{2})?$/);
+  return stable ? `${stable[1]}:${stable[2]}` : null;
 }
 
 export function addFeedTasks<T extends FeedPlan>(days: Record<string, T>, feed: FeedTask[], makeDay: (date: string) => T) {
@@ -27,9 +29,10 @@ export function addFeedTasks<T extends FeedPlan>(days: Record<string, T>, feed: 
     }
   }
   for (const item of feed) {
-    if (!/^rem-\d+-\d{4}-\d{2}-\d{2}$/.test(item.id) || !/^\d{4}-\d{2}-\d{2}$/.test(item.date) ||
+    if (!item || typeof item !== 'object' || typeof item.id !== 'string' || typeof item.date !== 'string' ||
+      !/^rem-[A-Za-z0-9-]+-\d{4}-\d{2}-\d{2}$/.test(item.id) || !/^\d{4}-\d{2}-\d{2}$/.test(item.date) ||
       !item.id.endsWith(`-${item.date}`) || !item.title || !item.owner ||
-      !['mine','client','team','support'].includes(item.lane)) continue;
+      !['mine','client','team','support'].includes(item.lane)) throw new Error('自動予定の形式を確認できません');
     const id = `auto-${item.id}`;
     const key = sourceKey(id);
     if (identities.has(id) || retired.has(id) || (key && sourceKeys.has(key))) continue;
@@ -43,4 +46,13 @@ export function addFeedTasks<T extends FeedPlan>(days: Record<string, T>, feed: 
     if (key) sourceKeys.add(key);
   }
   return next;
+}
+
+export function retireTodayFeedTasks<T extends FeedPlan>(days: Record<string, T>, retiredIds: string[], today: string) {
+  const plan = days[today];
+  if (!plan) return days;
+  const exact = new Set(retiredIds.filter(id => typeof id === 'string' && /^rem-[A-Za-z0-9-]+-\d{4}-\d{2}-\d{2}$/.test(id)).map(id => `auto-${id}`));
+  const tasks = plan.tasks.filter(task => !(exact.has(task.id) && !task.done &&
+    (task.originId === undefined || task.originId === task.id)));
+  return tasks.length === plan.tasks.length ? days : { ...days, [today]: { ...plan, tasks } };
 }

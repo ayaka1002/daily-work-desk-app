@@ -8,6 +8,8 @@ export async function parseReminderFeed(value: string) {
   }
   const parsed = JSON.parse(json);
   if (!parsed || typeof parsed !== 'object') throw new Error('リマインドを読み込めません');
+  if (!Array.isArray(parsed.s) && !Array.isArray(parsed.tasks)) throw new Error('リマインドを読み込めません');
+  if (parsed.r !== undefined && (!Array.isArray(parsed.r) || parsed.r.some((id: unknown) => typeof id !== 'string'))) throw new Error('リマインドを読み込めません');
   const tasks = Array.isArray(parsed.s) ? (parsed.s as Series[]).flatMap(([row, lane, title, owner, durationMinutes, source, dates]) =>
     dates.map(date => ({ id: `rem-${row}-${date}`, date, lane, title, owner, durationMinutes, source })))
     : Array.isArray(parsed.tasks) ? parsed.tasks : [];
