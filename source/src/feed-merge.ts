@@ -48,11 +48,17 @@ export function addFeedTasks<T extends FeedPlan>(days: Record<string, T>, feed: 
   return next;
 }
 
-export function retireTodayFeedTasks<T extends FeedPlan>(days: Record<string, T>, retiredIds: string[], today: string) {
-  const plan = days[today];
-  if (!plan) return days;
-  const exact = new Set(retiredIds.filter(id => typeof id === 'string' && /^rem-[A-Za-z0-9-]+-\d{4}-\d{2}-\d{2}$/.test(id)).map(id => `auto-${id}`));
-  const tasks = plan.tasks.filter(task => !(exact.has(task.id) && !task.done &&
-    (task.originId === undefined || task.originId === task.id)));
-  return tasks.length === plan.tasks.length ? days : { ...days, [today]: { ...plan, tasks } };
+export function retireFeedTasks<T extends FeedPlan>(days: Record<string, T>, retiredIds: string[], today: string) {
+  let next = days;
+  for (const id of retiredIds) {
+    const match = typeof id === 'string' && id.match(/^rem-[A-Za-z0-9-]+-(\d{4}-\d{2}-\d{2})$/);
+    if (!match || match[1] < today) continue;
+    const date = match[1], plan = next[date];
+    if (!plan) continue;
+    const exact = `auto-${id}`;
+    const tasks = plan.tasks.filter(task => !(task.id === exact && !task.done &&
+      (task.originId === undefined || task.originId === task.id)));
+    if (tasks.length !== plan.tasks.length) next = { ...next, [date]: { ...plan, tasks } };
+  }
+  return next;
 }

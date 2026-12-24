@@ -11,7 +11,7 @@ import { PlannerJournal } from "./planner-journal";
 import { mergePlannerDay } from "./planner-merge";
 import { PlannerCloud, plannerFetch } from "./cloud";
 import { privateLabels } from "./private-labels";
-import { addFeedTasks, retireTodayFeedTasks, type FeedTask } from "./feed-merge";
+import { addFeedTasks, retireFeedTasks, type FeedTask } from "./feed-merge";
 import { addRecurringTasks } from "./recurring";
 import { stableJson } from "./stable-json";
 
@@ -899,7 +899,7 @@ export default function Home() {
         const retired = feed.retiredReminderIds.filter((id: unknown): id is string => typeof id === 'string');
         const retiredSet = new Set(retired);
         const tasks = (feed.tasks as FeedTask[]).filter(item => item && item.date >= today && !retiredSet.has(item.id));
-        let next = retireTodayFeedTasks(remote, retired, today);
+        let next = retireFeedTasks(remote, retired, today);
         next = addFeedTasks(next, tasks, createDefaultPlan);
         next = addRecurringTasks(next, privateLabels.recurringRules, today, createDefaultPlan);
         const dates = changedDateKeys(remote, next);
@@ -1379,7 +1379,7 @@ export default function Home() {
                 id: makeId("task"),
                 // Preserve the exact source key after a manual edit so a
                 // refresh cannot recreate the original automatic wording.
-                originId: editingTask.id,
+                originId: task.originId ?? (editingTask.id.startsWith("auto-") ? editingTask.id : undefined),
                 title,
                 owner,
                 durationMinutes,
@@ -1439,6 +1439,7 @@ export default function Home() {
       const movedTasks = currentTasksToMove.map((task) => ({
         ...task,
         id: makeId("task"),
+        originId: task.originId ?? (task.id.startsWith("auto-") ? task.id : undefined),
         done: false,
       }));
 
