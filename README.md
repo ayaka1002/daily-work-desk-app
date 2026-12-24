@@ -1,3 +1,3 @@
 # Daily Work Desk
 
-Isolated migration test only. The test uses a separate database table; it is not the production planner and contains no personal schedule data.
+The repository contains the application source and static frontend. Personal plans, history and reminders are stored separately in an authenticated, owner-restricted database and are not published in this repository.
