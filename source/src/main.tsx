@@ -3,7 +3,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Session } from '@supabase/supabase-js';
 import { client } from './cloud';
-import { setPrivateLabels } from './private-labels';
+import { privateLabels, setPrivateLabels } from './private-labels';
 import Planner from './Planner';
 import './globals.css';
 
@@ -30,6 +30,7 @@ function App() {
       try {
         if (error || !data) throw error ?? new Error('設定がありません');
         setPrivateLabels(data.ui_labels);
+        if (import.meta.env.VITE_DWD_QA === 'true') privateLabels.recurringRules = [];
         setSettingsReady(true);
       } catch { setSettingsError(true); }
     })();

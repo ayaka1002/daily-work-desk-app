@@ -41,7 +41,7 @@ export class PlannerCloud {
   async readReminderFeed() {
     const owner = await ownerId(this.db);
     const { data, error } = await this.db.from('planner_feeds').select('payload')
-      .eq('owner_id', owner).eq('id', 'external_reminders').maybeSingle();
+      .eq('owner_id', owner).eq('id', import.meta.env?.VITE_DWD_QA === 'true' ? 'qa_reminders' : 'external_reminders').maybeSingle();
     if (error || !data || typeof data.payload !== 'string') throw new Error('自動予定を取得できません');
     return parseReminderFeed(data.payload);
   }
