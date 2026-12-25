@@ -1,4 +1,6 @@
-export const privateLabels = { client: '', pr: '', trial: '' };
+import type { RecurringRule } from './recurring';
+
+export const privateLabels = { client: '', pr: '', trial: '', recurringRules: [] as RecurringRule[] };
 
 export function setPrivateLabels(value: unknown) {
   if (!value || typeof value !== 'object') throw new Error('設定を読み込めません');
@@ -8,4 +10,5 @@ export function setPrivateLabels(value: unknown) {
   privateLabels.client = labels.client as string;
   privateLabels.pr = labels.pr as string;
   privateLabels.trial = labels.trial as string;
+  privateLabels.recurringRules = Array.isArray(labels.recurringRules) ? labels.recurringRules as RecurringRule[] : [];
 }

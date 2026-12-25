@@ -31,6 +31,12 @@ function mergeFields(base: Record<string, unknown>, local: Record<string, unknow
     const before = fieldValue(base, key), ours = fieldValue(local, key), theirs = fieldValue(remote, key);
     if (equal(ours, before)) continue;
     if (!equal(theirs, before) && !equal(ours, theirs)) {
+      // One note simply continues the other (text typed after an interrupted
+      // save): the longer one contains both, so nothing is lost.
+      if (dayFields && key === "dayNote" && typeof ours === "string" && typeof theirs === "string") {
+        if (ours.startsWith(theirs)) { result[key] = ours; continue; }
+        if (theirs.startsWith(ours)) continue;
+      }
       conflicts.push(key);
       continue;
     }

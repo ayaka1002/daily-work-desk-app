@@ -719,6 +719,7 @@ export default function Home() {
     lastCloudDaysRef.current = remote;
     lastCloudJsonRef.current = JSON.stringify(remote);
     latestDaysRef.current = result;
+    journalRef.current?.adopted();
     setDays(result);
   }
 
@@ -906,6 +907,7 @@ export default function Home() {
         lastCloudDaysRef.current = remote;
         lastCloudJsonRef.current = JSON.stringify(remote);
         latestDaysRef.current = next;
+        journalRef.current?.adopted();
         setDays(next);
         setFeedWarning('');
         if (dates.length) {
@@ -958,6 +960,7 @@ export default function Home() {
         lastCloudDaysRef.current = remote;
         lastCloudJsonRef.current = JSON.stringify(remote);
         latestDaysRef.current = remote;
+        journalRef.current?.adopted();
         setDays(remote);
         setCloudReady(true);
         setSyncState("synced");
@@ -1041,8 +1044,7 @@ export default function Home() {
           if (saveId !== latestCloudSaveRef.current) return;
           replaceNextCloudRef.current = false;
           restoreNextCloudRef.current = false;
-          lastCloudDaysRef.current = savedDays;
-          lastCloudJsonRef.current = JSON.stringify(savedDays);
+          acceptSaved(currentDays, savedDays);
         })
         .catch(() => {
           // The regular in-app save remains available when a device blocks a
@@ -1131,7 +1133,7 @@ export default function Home() {
       });
   }
 
-  function updatePlan(updater: (current: DayPlan) => DayPlan) {
+  function updatePlan(updater: (current: DayPlan) => DayPlan, saveNow = true) {
     const targetDate = selectedDateRef.current;
     const currentDays = latestDaysRef.current;
     const current = normalizePlan(
@@ -1144,7 +1146,7 @@ export default function Home() {
     };
     latestDaysRef.current = nextDays;
     setDays(nextDays);
-    persistChangedDatesNow(nextDays, [targetDate]);
+    if (saveNow) persistChangedDatesNow(nextDays, [targetDate]);
   }
 
   function selectDate(date: string) {
@@ -1302,7 +1304,9 @@ export default function Home() {
   }
 
   function updateDayNote(value: string) {
-    updatePlan((current) => ({ ...current, dayNote: value }));
+    // Typing: let the short save timer batch keystrokes (it is also flushed when
+    // the page is hidden) instead of saving once per character.
+    updatePlan((current) => ({ ...current, dayNote: value }), false);
   }
 
   function addCheckTask(lane: CheckLane) {
@@ -1609,7 +1613,7 @@ export default function Home() {
                   ? "LOCAL"
                   : "ERROR"}
           </span>
-          <small>{import.meta.env.VITE_DWD_QA === 'true' ? '移行検証用 v0.2' : 'GitHub版 v2026.12.24-1'} {pendingCount ? `未送信 ${pendingCount}件` : ""}</small>
+          <small>{import.meta.env.VITE_DWD_QA === 'true' ? '移行検証用 v0.2' : 'GitHub版 v2026.12.25-1'} {pendingCount ? `未送信 ${pendingCount}件` : ""}</small>
           {pendingCount > 0 && <button type="button" className="mini-button" onClick={() => {
             setSyncState("syncing");
             void journalRef.current?.flush().then(() => window.location.reload()).catch(() => setSyncState("error"));

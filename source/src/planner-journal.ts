@@ -4,7 +4,9 @@ import { stableJson } from "./stable-json";
 
 type Item = Record<string, unknown> & { id: string };
 type Day = Record<string, unknown> & { tasks: Item[] };
-type Entry = { base: Day | null; local: Day | null };
+// base/local are what gets merged into the server copy. page is the raw screen
+// state behind local, and root is the baseline the screen still holds.
+type Entry = { base: Day | null; local: Day | null; page?: Day | null; root?: Day | null };
 type Journal = Record<string, Entry>;
 const KEY = "daily-work-planner-v1-pending-v2";
 const EMPTY: Day = { tasks: [] };
@@ -25,7 +27,7 @@ export class PlannerJournal {
   private cloud: PlannerCloud;
   private queue: Promise<void> = Promise.resolve();
   private entries: Journal;
-  private acknowledged = new Map<string, { base: Day | null; local: Day | null; saved: Day | null }>();
+  private acknowledged = new Map<string, { root: Day | null; page: Day | null; saved: Day | null }>();
   constructor(private onChange: (count: number, error?: string) => void, cloud = new PlannerCloud()) {
     this.cloud = cloud;
     try { this.entries = JSON.parse(localStorage.getItem(KEY) || "{}"); }
@@ -39,21 +41,23 @@ export class PlannerJournal {
   enqueue(date: string, base: Day | null | undefined, local: Day | null) {
     const old = this.entries[date];
     const ack = this.acknowledged.get(date);
-    // A successful save can finish before the page updates its cloud baseline.
-    // Rebase subsequent edits from that save's local state, not the older
-    // baseline, so our own earlier edit is not mistaken for another device's.
-    if (!old && ack && stableJson(base ?? null) === stableJson(ack.base)) {
+    // Any number of saves can finish before the page updates its baseline
+    // (fast typing). Rebase every later edit onto the newest of those saves,
+    // so our own earlier edits are not mistaken for another device's.
+    if (ack && stableJson(base ?? null) === stableJson(ack.root)) {
       try {
-        this.entries[date] = { base: ack.saved, local: merge(ack.local, local, ack.saved) };
+        this.entries[date] = { base: ack.saved, local: merge(ack.page, local, ack.saved), page: local, root: ack.root };
         this.persist();
         return;
       } catch {
         // A real conflict remains queued against the original baseline.
       }
     }
-    this.entries[date] = { base: old ? old.base : base ?? null, local };
+    this.entries[date] = { base: old ? old.base : base ?? null, local, page: local, root: base ?? null };
     this.persist();
   }
+  // The page now holds the server copy, so earlier saves are its baseline.
+  adopted() { if (!this.count()) this.acknowledged.clear(); }
   count() { return Object.keys(this.entries).length; }
   flushOnExit() {
     for (const [date, entry] of Object.entries(this.entries)) this.cloud.trySaveOnExit(date, entry.base, entry.local);
@@ -82,13 +86,16 @@ export class PlannerJournal {
       let saved;
       try { saved = await this.cloud.writeDay(date, merged, remote.version); }
       catch (error) { if (error instanceof SaveConflict) continue; throw error; }
-      this.acknowledged.set(date, { base: entry.base, local: entry.local, saved: saved.day });
+      const page = entry.page !== undefined ? entry.page : entry.local;
+      const root = entry.root !== undefined ? entry.root : entry.base;
+      this.acknowledged.set(date, { root, page, saved: saved.day });
       const latest = this.entries[date];
       if (!latest) return;
       if (stableJson(latest) === captured) delete this.entries[date];
       else {
-        const next = merge(entry.local, latest.local, saved.day);
-        this.entries[date] = { base: saved.day, local: next };
+        const latestPage = latest.page !== undefined ? latest.page : latest.local;
+        const next = merge(page, latestPage, saved.day);
+        this.entries[date] = { base: saved.day, local: next, page: latestPage, root };
       }
       this.persist();
     }
